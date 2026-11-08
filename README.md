@@ -11,15 +11,21 @@ What it does:
 
 ## Run It
 
-1. Start the app.
+1. Activate the project environment:
 
-```bash
-python3 app.py
-```
+   ```bash
+   source umsteiger-dashboard/bin/activate
+   ```
 
-2. Open the local URL printed in the terminal.
+2. Start the app:
 
-3. Copy a WhatsApp `.txt` export into the gitignored `uploads/` folder. The dashboard and offline HTML export automatically use the most recently modified `.txt` file in that folder. If there are no `.txt` files, they use the last imported state.
+   ```bash
+   python3 app.py
+   ```
+
+3. Open the local URL printed in the terminal.
+
+4. To update the dashboard data, manually copy the new WhatsApp `.txt` export into the gitignored `uploads/` folder at the project root. The app does not fetch or add the export for you; it uses the most recently modified `.txt` file in that folder. If there are no `.txt` files, it uses the last imported state.
 
 The dashboard compares each player's latest win total with the previous generated dashboard, in both the live app and offline HTML. The previous totals are kept locally in the gitignored `.umsteiger_previous_wins.json` file.
 

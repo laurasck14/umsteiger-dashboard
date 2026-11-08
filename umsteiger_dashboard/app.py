@@ -683,7 +683,6 @@ def _handle_export(handler: BaseHTTPRequestHandler, content: str, filename: str,
 class DashboardHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         parsed_url = urlparse(self.path)
-        current_state = load_state()
 
         if parsed_url.path.startswith("/assets/"):
             asset_path = Path(__file__).resolve().parent.parent / "assets" / parsed_url.path.removeprefix("/assets/")
@@ -706,6 +705,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 return
             self.send_error(HTTPStatus.NOT_FOUND, "Asset not found")
             return
+
+        current_state = _state_from_uploads()
 
         if parsed_url.path == "/export.csv":
             records = current_state.records if current_state else []

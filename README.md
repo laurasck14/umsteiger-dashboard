@@ -19,7 +19,7 @@ python3 app.py
 
 2. Open the local URL printed in the terminal.
 
-3. Copy a WhatsApp `.txt` export into the gitignored `uploads/` folder. When you generate an offline HTML dashboard, the most recently modified `.txt` file in that folder is used automatically. If there are no `.txt` files, the dashboard uses the last imported state.
+3. Copy a WhatsApp `.txt` export into the gitignored `uploads/` folder. The dashboard and offline HTML export automatically use the most recently modified `.txt` file in that folder. If there are no `.txt` files, they use the last imported state.
 
 The generated dashboard compares each player's latest win total with the previous generated dashboard. The previous totals are kept locally in the gitignored `.umsteiger_previous_wins.json` file.
 

@@ -78,12 +78,15 @@ def _portrait_size(player: str) -> float:
     return 42
 
 
-def _latest_peak_index(entry: DailyScoreSeries) -> int | None:
-    scored_points = [(index, point) for index, point in enumerate(entry.points) if point.score is not None]
-    if not scored_points:
+def _latest_win_index(entry: DailyScoreSeries, daily_high_scores: dict[str, int]) -> int | None:
+    winning_indices = [
+        index
+        for index, point in enumerate(entry.points)
+        if point.score is not None and daily_high_scores.get(point.date) == point.score
+    ]
+    if not winning_indices:
         return None
-    highest_score = max(point.score for _, point in scored_points)
-    return max(index for index, point in scored_points if point.score == highest_score)
+    return max(winning_indices, key=lambda index: entry.points[index].date)
 
 
 def _embed_assets(page: str) -> str:
@@ -144,6 +147,11 @@ def _render_daily_chart(series: list[DailyScoreSeries]) -> str:
     padding_bottom = 60
     portrait_row_gap = 2
     dates = _dates_for_series(series)
+    daily_high_scores: dict[str, int] = {}
+    for entry in series:
+        for point in entry.points:
+            if point.score is not None:
+                daily_high_scores[point.date] = max(daily_high_scores.get(point.date, point.score), point.score)
     score_values = [point.score for entry in series for point in entry.points if point.score is not None]
     max_score = max([500, *score_values]) if score_values else 500
     inner_width = width - (padding_x * 2)
@@ -165,14 +173,14 @@ def _render_daily_chart(series: list[DailyScoreSeries]) -> str:
     ]
     peak_portraits: list[tuple[str, float, float, float, str]] = []
     for entry in series:
-        peak_index = _latest_peak_index(entry)
-        if peak_index is None:
+        win_index = _latest_win_index(entry, daily_high_scores)
+        if win_index is None:
             continue
         portrait_url = _portrait_url(entry.player)
         if portrait_url:
-            peak_point = entry.points[peak_index]
+            win_point = entry.points[win_index]
             peak_portraits.append(
-                (entry.player, x_for_index(peak_index), y_for_score(peak_point.score), _portrait_size(entry.player), portrait_url)
+                (entry.player, x_for_index(win_index), y_for_score(win_point.score), _portrait_size(entry.player), portrait_url)
             )
 
     portrait_positions: dict[str, tuple[float, float]] = {}
@@ -226,7 +234,7 @@ def _render_daily_chart(series: list[DailyScoreSeries]) -> str:
         )
 
     for entry in series:
-        peak_index = _latest_peak_index(entry)
+        win_index = _latest_win_index(entry, daily_high_scores)
         previous_index: int | None = None
         for index, point in enumerate(entry.points):
             if point.score is None:
@@ -237,9 +245,11 @@ def _render_daily_chart(series: list[DailyScoreSeries]) -> str:
             y = y_for_score(point.score)
             display_date = f"{point.date[8:10]}-{point.date[5:7]}"
             tooltip = f"{entry.player} - {display_date}: {point.score} points"
+            is_win = point.score == daily_high_scores[point.date]
             pieces.append(
                 f'<circle class="daily-datapoint" data-player="{_escape(entry.player)}" data-date="{_escape(point.date)}" '
-                f'data-score="{point.score}" tabindex="0" cx="{x:.1f}" cy="{y:.1f}" r="5" '
+                f'data-score="{point.score}" data-is-win="{str(is_win).lower()}" tabindex="0" '
+                f'cx="{x:.1f}" cy="{y:.1f}" r="5" '
                 f'fill="{entry.color}" data-tooltip="{_escape(tooltip)}">'
                 "</circle>"
             )
@@ -255,7 +265,7 @@ def _render_daily_chart(series: list[DailyScoreSeries]) -> str:
                     f'stroke="{entry.color}" stroke-width="3" stroke-linecap="round" />'
                 )
 
-            if index == peak_index:
+            if index == win_index:
                 portrait_url = _portrait_url(entry.player)
                 portrait_position = portrait_positions.get(entry.player)
                 if portrait_url and portrait_position:
@@ -449,7 +459,7 @@ def _render_page(
     if records:
         parts.append("<section class='panel' style='margin-top: 20px;'>")
         parts.append("<h2>Daily scores</h2>")
-        parts.append("<p class='muted'>Scores by player for each day. Faces mark each player's highest score in the selected timeframe.</p>")
+        parts.append("<p class='muted'>Scores by player for each day. Faces mark each player's latest win in the selected timeframe.</p>")
         parts.append("<div class='daily-controls' aria-label='Daily score filters'>")
         parts.append("<div class='daily-controls-row'><label for='daily-timeframe'>Timeframe</label><select id='daily-timeframe' class='daily-timeframe'><option value='all'>All time</option><option value='7'>Last week</option><option value='30'>Last month</option></select></div>")
         parts.append("<div class='daily-legend' aria-label='Players'>")
@@ -576,19 +586,20 @@ def _render_page(
                             portraits.forEach((portrait) => {
                                 const playerPoints = points.filter((point) => selectedPlayers.has(point.dataset.player)
                                     && point.dataset.player === portrait.dataset.player
-                                    && selectedDays.has(point.dataset.date));
-                                const peakPoint = playerPoints.reduce((peak, point) => {
-                                    if (!peak || Number(point.dataset.score) >= Number(peak.dataset.score)) return point;
-                                    return peak;
+                                    && selectedDays.has(point.dataset.date)
+                                    && point.dataset.isWin === 'true');
+                                const latestWinPoint = playerPoints.reduce((latest, point) => {
+                                    if (!latest || point.dataset.date >= latest.dataset.date) return point;
+                                    return latest;
                                 }, null);
-                                portrait.style.display = peakPoint ? '' : 'none';
-                                if (peakPoint) {
+                                portrait.style.display = latestWinPoint ? '' : 'none';
+                                if (latestWinPoint) {
                                     const size = Number(portrait.getAttribute('width'));
-                                    const anchorKey = `${peakPoint.getAttribute('cx')}:${peakPoint.getAttribute('cy')}`;
+                                    const anchorKey = `${latestWinPoint.getAttribute('cx')}:${latestWinPoint.getAttribute('cy')}`;
                                     const row = portraitRows.get(anchorKey) || 0;
                                     portraitRows.set(anchorKey, row + 1);
-                                    portrait.setAttribute('x', (Number(peakPoint.getAttribute('cx')) - size / 2).toFixed(1));
-                                    portrait.setAttribute('y', (Number(peakPoint.getAttribute('cy')) - size - 16 - row * (size + 2)).toFixed(1));
+                                    portrait.setAttribute('x', (Number(latestWinPoint.getAttribute('cx')) - size / 2).toFixed(1));
+                                    portrait.setAttribute('y', (Number(latestWinPoint.getAttribute('cy')) - size - 16 - row * (size + 2)).toFixed(1));
                                 }
                             });
                         };

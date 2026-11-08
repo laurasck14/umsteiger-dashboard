@@ -39,18 +39,40 @@ class AppRenderingTests(unittest.TestCase):
         self.assertEqual(portraits[0][0], portraits[1][0])
         self.assertNotEqual(portraits[0][1], portraits[1][1])
 
-    def test_daily_chart_places_face_on_latest_highest_score(self) -> None:
-        points = [
-            DailyPoint(date="2026-04-03", score=500),
-            DailyPoint(date="2026-04-04", score=420),
-            DailyPoint(date="2026-04-05", score=500),
-        ]
+    def test_daily_chart_places_face_on_latest_win_including_ties(self) -> None:
+        dates = ["2026-04-03", "2026-04-04", "2026-04-05"]
+        chart = _render_daily_chart(
+            [
+                DailyScoreSeries(
+                    player="Laura Santa Cruz",
+                    color="#007A5B",
+                    points=[
+                        DailyPoint(date=dates[0], score=500),
+                        DailyPoint(date=dates[1], score=420),
+                        DailyPoint(date=dates[2], score=400),
+                    ],
+                ),
+                DailyScoreSeries(
+                    player="Ben",
+                    color="#000000",
+                    points=[
+                        DailyPoint(date=dates[0], score=500),
+                        DailyPoint(date=dates[1], score=450),
+                        DailyPoint(date=dates[2], score=390),
+                    ],
+                ),
+            ]
+        )
 
-        chart = _render_daily_chart([DailyScoreSeries(player="Laura Santa Cruz", color="#007A5B", points=points)])
-
+        first_tied_score = chart.index('data-player="Laura Santa Cruz" data-date="2026-04-03"')
+        loss_score = chart.index('data-player="Laura Santa Cruz" data-date="2026-04-04"')
+        latest_win_score = chart.index('data-player="Laura Santa Cruz" data-date="2026-04-05"')
         portrait_index = chart.index('class="daily-portrait"')
-        self.assertGreater(portrait_index, chart.index('data-date="2026-04-05"'))
-        self.assertGreater(portrait_index, chart.index('data-date="2026-04-03"'))
+
+        self.assertIn('data-is-win="true"', chart[first_tied_score:loss_score])
+        self.assertIn('data-is-win="false"', chart[loss_score:latest_win_score])
+        self.assertIn('data-is-win="true"', chart[latest_win_score:portrait_index])
+        self.assertGreater(portrait_index, latest_win_score)
 
     def test_daily_chart_includes_jorge_dussans_portrait(self) -> None:
         chart = _render_daily_chart(
@@ -141,10 +163,11 @@ class AppRenderingTests(unittest.TestCase):
         self.assertIn("daily-timeframe", page)
         self.assertIn("Last week", page)
         self.assertIn("Last month", page)
-        self.assertIn("Scores by player for each day. Faces mark each player's highest score in the selected timeframe.", page)
+        self.assertIn("Scores by player for each day. Faces mark each player's latest win in the selected timeframe.", page)
         self.assertIn("Each player's average score across all recorded games.", page)
-        self.assertIn("Number(point.dataset.score) >= Number(peak.dataset.score)", page)
+        self.assertIn("point.dataset.date >= latest.dataset.date", page)
         self.assertIn("const portraitRows = new Map();", page)
+        self.assertIn("point.dataset.isWin === 'true'", page)
 
     def test_live_and_downloaded_dashboards_include_previous_win_totals(self) -> None:
         class State:

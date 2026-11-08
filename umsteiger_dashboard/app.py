@@ -482,6 +482,7 @@ def _render_page(
           .daily-controls-row { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; }
           .daily-controls label { color: var(--text); font-weight: 700; }
           .daily-timeframe { width: auto; min-width: 150px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: #ffffff; color: var(--text); font: inherit; }
+          .daily-player-actions button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: #ffffff; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
           .daily-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; }
           .daily-player { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
           .daily-player input { accent-color: var(--primary); }
@@ -536,6 +537,11 @@ def _render_page(
         parts.append(
             "<div class='daily-controls-row'><label for='daily-timeframe'>Timeframe</label>"
             f"<select id='daily-timeframe' class='daily-timeframe'>{''.join(timeframe_options)}</select></div>"
+        )
+        parts.append(
+            "<div class='daily-controls-row daily-player-actions' aria-label='Player selection'>"
+            "<button id='select-all-players' type='button'>Select all</button>"
+            "<button id='deselect-all-players' type='button'>Deselect all</button></div>"
         )
         parts.append("<div class='daily-legend' aria-label='Players'>")
         for entry in daily_series:
@@ -633,6 +639,12 @@ def _render_page(
                         const monthlyPreviousHeading = document.getElementById('monthly-previous-heading');
                         const latestDataMonth = timeframe.querySelector('option[value^="month:"]')?.value.slice(6);
                         const dates = points.map((point) => point.dataset.date).filter((date, index, all) => all.indexOf(date) === index).sort();
+                        const setPlayerSelection = (selected) => {
+                            playerCheckboxes.forEach((input) => {
+                                input.checked = selected;
+                            });
+                            updateDailyChart();
+                        };
                         const chartPadding = 52;
                         const chartWidth = 980;
                         const chartInnerWidth = chartWidth - (chartPadding * 2);
@@ -705,6 +717,8 @@ def _render_page(
                         };
 
                         playerCheckboxes.forEach((input) => input.addEventListener('change', updateDailyChart));
+                        document.getElementById('select-all-players').addEventListener('click', () => setPlayerSelection(true));
+                        document.getElementById('deselect-all-players').addEventListener('click', () => setPlayerSelection(false));
                         timeframe.addEventListener('change', updateDailyChart);
                         updateDailyChart();
 

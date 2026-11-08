@@ -14,6 +14,7 @@ from umsteiger_dashboard.app import (
     _embed_assets,
     _render_daily_chart,
     _render_page,
+    _previous_month,
     _state_from_uploads,
     _render_win_counts,
 )
@@ -162,12 +163,42 @@ class AppRenderingTests(unittest.TestCase):
 
         self.assertIn("daily-timeframe", page)
         self.assertIn("Last week", page)
-        self.assertIn("Last month", page)
+        self.assertIn("<option value='month:2026-09' selected>September 2026</option>", page)
         self.assertIn("Scores by player for each day. Faces mark each player's latest win in the selected timeframe.", page)
         self.assertIn("Each player's average score across all recorded games.", page)
+        self.assertIn("<h2>Monthly wins per player</h2>", page)
+        self.assertIn("September 2026 wins", page)
+        self.assertIn("August 2026 wins", page)
+        self.assertLess(page.index("<h2>Daily scores</h2>"), page.index("<h2>Monthly wins per player</h2>"))
+        self.assertLess(page.index("<h2>Monthly wins per player</h2>"), page.index("<h2>Average score over time</h2>"))
         self.assertIn("point.dataset.date >= latest.dataset.date", page)
         self.assertIn("const portraitRows = new Map();", page)
         self.assertIn("point.dataset.isWin === 'true'", page)
+
+    def test_monthly_win_table_uses_latest_data_month_and_previous_calendar_month(self) -> None:
+        class State:
+            records = [
+                ScoreRecord(id="1", date="2026-09-30", player="Anna", score=400, max_score=500, source="x", status="parsed"),
+                ScoreRecord(id="2", date="2026-09-30", player="Ben", score=450, max_score=500, source="y", status="parsed"),
+                ScoreRecord(id="3", date="2026-10-01", player="Anna", score=500, max_score=500, source="x", status="parsed"),
+            ]
+            warnings = []
+            source_name = "scores.txt"
+            imported_at = "2026-10-01T00:00:00+00:00"
+
+        page = _render_page(State())
+
+        self.assertIn("<option value='month:2026-10' selected>October 2026</option>", page)
+        self.assertIn("<option value='month:2026-09'>September 2026</option>", page)
+        self.assertIn("const latestDataMonth = timeframe.querySelector('option[value^=\"month:\"]')?.value.slice(6);", page)
+        self.assertIn("dates.filter((date) => date.startsWith(selectedMonth))", page)
+        self.assertIn("row.dataset.month === selectedMonth", page)
+        self.assertIn('data-month="2026-10" style="display:"', page)
+        self.assertIn("<td>Anna</td><td>1</td><td>0</td>", page)
+        self.assertIn("<td>Ben</td><td>0</td><td>1</td>", page)
+
+    def test_previous_month_crosses_year_boundary(self) -> None:
+        self.assertEqual(_previous_month("2026-01"), "2025-12")
 
     def test_live_and_downloaded_dashboards_include_previous_win_totals(self) -> None:
         class State:

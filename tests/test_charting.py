@@ -1,6 +1,11 @@
 import unittest
 
-from umsteiger_dashboard.charting import build_average_score_series, build_daily_score_series, build_win_counts
+from umsteiger_dashboard.charting import (
+    build_average_score_series,
+    build_daily_score_series,
+    build_win_counts,
+    build_win_counts_for_month,
+)
 from umsteiger_dashboard.models import ScoreRecord
 
 
@@ -71,3 +76,16 @@ class ChartingTests(unittest.TestCase):
         win_counts = build_win_counts(records)
 
         self.assertEqual([(entry.player, entry.wins) for entry in win_counts], [("Anna", 2), ("Ben", 2), ("Cara", 1)])
+
+    def test_build_win_counts_for_month_filters_records_and_counts_tied_wins(self) -> None:
+        records = [
+            ScoreRecord(id="1", date="2026-09-30", player="Anna", score=400, max_score=500, source="x", status="parsed"),
+            ScoreRecord(id="2", date="2026-09-30", player="Ben", score=400, max_score=500, source="y", status="parsed"),
+            ScoreRecord(id="3", date="2026-10-01", player="Anna", score=500, max_score=500, source="x", status="parsed"),
+            ScoreRecord(id="4", date="2026-10-01", player="Ben", score=300, max_score=500, source="y", status="parsed"),
+            ScoreRecord(id="5", date="2026-10-02", player="Ben", score=None, max_score=500, source="y", status="missing"),
+        ]
+
+        win_counts = build_win_counts_for_month(records, "2026-10")
+
+        self.assertEqual([(entry.player, entry.wins) for entry in win_counts], [("Anna", 1)])

@@ -80,3 +80,8 @@ def build_win_counts(records: list[ScoreRecord]) -> list[WinCount]:
         WinCount(player=player, color=_color_for_player(player, index), wins=wins_by_player[player])
         for index, player in enumerate(ranked_players)
     ]
+
+
+def build_win_counts_for_month(records: list[ScoreRecord], month: str) -> list[WinCount]:
+    month_records = [record for record in records if record.date[:7] == month]
+    return build_win_counts(month_records)

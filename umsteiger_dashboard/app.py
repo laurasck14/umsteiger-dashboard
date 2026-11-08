@@ -12,7 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
-from .charting import build_average_score_series, build_daily_score_series, build_win_counts
+from .charting import (
+    build_average_score_series,
+    build_daily_score_series,
+    build_win_counts,
+    build_win_counts_for_month,
+)
 from .models import AverageScoreSeries, DailyScoreSeries, ParseWarning, ScoreRecord, WinCount
 from .parser import parse_whatsapp_export
 from .storage import (
@@ -27,6 +32,20 @@ from .storage import (
 
 UPLOADS_PATH = Path(__file__).resolve().parent.parent / "uploads"
 WIN_SNAPSHOT_PATH = Path(__file__).resolve().parent.parent / ".umsteiger_previous_wins.json"
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
 
 
 def _escape(value: object) -> str:
@@ -37,6 +56,22 @@ def _dates_for_series(series: list[DailyScoreSeries]) -> list[str]:
     if not series:
         return []
     return [point.date for point in series[0].points]
+
+
+def _available_months(records: list[ScoreRecord]) -> list[str]:
+    return sorted({record.date[:7] for record in records}, reverse=True)
+
+
+def _previous_month(month: str) -> str:
+    parsed_month = datetime.strptime(month, "%Y-%m")
+    if parsed_month.month == 1:
+        return parsed_month.replace(year=parsed_month.year - 1, month=12).strftime("%Y-%m")
+    return parsed_month.replace(month=parsed_month.month - 1).strftime("%Y-%m")
+
+
+def _month_label(month: str) -> str:
+    parsed_month = datetime.strptime(month, "%Y-%m")
+    return f"{MONTH_NAMES[parsed_month.month - 1]} {parsed_month.year}"
 
 
 def _portrait_url(player: str) -> str | None:
@@ -352,6 +387,33 @@ def _render_win_counts(win_counts: list[WinCount], previous_wins: dict[str, int]
     return "".join(table)
 
 
+def _render_monthly_win_counts(records: list[ScoreRecord], months: list[str]) -> str:
+    players = sorted({record.player for record in records})
+    rows = []
+    for month in months:
+        current_wins = {entry.player: entry.wins for entry in build_win_counts_for_month(records, month)}
+        previous_wins = {
+            entry.player: entry.wins
+            for entry in build_win_counts_for_month(records, _previous_month(month))
+        }
+        ranked_players = sorted(players, key=lambda player: (-current_wins.get(player, 0), player))
+        for player in ranked_players:
+            rows.append(
+                f'<tr class="monthly-win-row" data-month="{_escape(month)}" '
+                f'style="display:{"" if month == months[0] else "none"}">'
+                f"<td>{_escape(player)}</td><td>{current_wins.get(player, 0)}</td>"
+                f"<td>{previous_wins.get(player, 0)}</td></tr>"
+            )
+    latest_month = months[0]
+    previous_month = _previous_month(latest_month)
+    return (
+        "<table id='monthly-win-table'><thead><tr><th>Player</th>"
+        f"<th id='monthly-current-heading'>{_escape(_month_label(latest_month))} wins</th>"
+        f"<th id='monthly-previous-heading'>{_escape(_month_label(previous_month))} wins</th>"
+        f"</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+    )
+
+
 def _render_page(
     stored_state,
     status_message: str | None = None,
@@ -364,6 +426,7 @@ def _render_page(
     daily_series = build_daily_score_series(records)
     average_series = build_average_score_series(records)
     win_counts = build_win_counts(records)
+    available_months = _available_months(records)
 
     parts = ["<!doctype html>", "<html lang='en'>", "<head>"]
     parts.append('<meta charset="utf-8" />')
@@ -461,7 +524,19 @@ def _render_page(
         parts.append("<h2>Daily scores</h2>")
         parts.append("<p class='muted'>Scores by player for each day. Faces mark each player's latest win in the selected timeframe.</p>")
         parts.append("<div class='daily-controls' aria-label='Daily score filters'>")
-        parts.append("<div class='daily-controls-row'><label for='daily-timeframe'>Timeframe</label><select id='daily-timeframe' class='daily-timeframe'><option value='all'>All time</option><option value='7'>Last week</option><option value='30'>Last month</option></select></div>")
+        timeframe_options = [
+            "<option value='all'>All time</option>",
+            "<option value='7'>Last week</option>",
+        ]
+        timeframe_options.extend(
+            f"<option value='month:{_escape(month)}'{ ' selected' if index == 0 else ''}>"
+            f"{_escape(_month_label(month))}</option>"
+            for index, month in enumerate(available_months)
+        )
+        parts.append(
+            "<div class='daily-controls-row'><label for='daily-timeframe'>Timeframe</label>"
+            f"<select id='daily-timeframe' class='daily-timeframe'>{''.join(timeframe_options)}</select></div>"
+        )
         parts.append("<div class='daily-legend' aria-label='Players'>")
         for entry in daily_series:
             parts.append(
@@ -470,6 +545,12 @@ def _render_page(
             )
         parts.append("</div></div>")
         parts.append(_render_daily_chart(daily_series))
+        parts.append("</section>")
+
+        parts.append("<section class='panel' style='margin-top: 20px;'>")
+        parts.append("<h2>Monthly wins per player</h2>")
+        parts.append("<p class='muted'>Wins for the displayed month compared with the previous calendar month.</p>")
+        parts.append(_render_monthly_win_counts(records, available_months))
         parts.append("</section>")
 
         parts.append("<section class='panel' style='margin-top: 20px;'>")
@@ -547,6 +628,10 @@ def _render_page(
                         const segments = [...document.querySelectorAll('.daily-series-segment')];
                         const points = [...document.querySelectorAll('.daily-datapoint')];
                         const portraits = [...document.querySelectorAll('.daily-portrait')];
+                        const monthlyRows = [...document.querySelectorAll('.monthly-win-row')];
+                        const monthlyCurrentHeading = document.getElementById('monthly-current-heading');
+                        const monthlyPreviousHeading = document.getElementById('monthly-previous-heading');
+                        const latestDataMonth = timeframe.querySelector('option[value^="month:"]')?.value.slice(6);
                         const dates = points.map((point) => point.dataset.date).filter((date, index, all) => all.indexOf(date) === index).sort();
                         const chartPadding = 52;
                         const chartWidth = 980;
@@ -554,12 +639,27 @@ def _render_page(
 
                         const updateDailyChart = () => {
                             const selectedPlayers = new Set(playerCheckboxes.filter((input) => input.checked).map((input) => input.value));
-                            const selectedDays = timeframe.value === 'all' ? new Set(dates) : (() => {
+                            const selectedMonth = timeframe.value.startsWith('month:')
+                                ? timeframe.value.slice(6)
+                                : latestDataMonth;
+                            const selectedDays = timeframe.value === 'all' ? new Set(dates)
+                                : timeframe.value.startsWith('month:')
+                                    ? new Set(dates.filter((date) => date.startsWith(selectedMonth)))
+                                    : (() => {
                                 const latest = new Date(`${dates[dates.length - 1]}T00:00:00`);
                                 const cutoff = new Date(latest);
                                 cutoff.setDate(cutoff.getDate() - Number(timeframe.value) + 1);
                                 return new Set(dates.filter((date) => new Date(`${date}T00:00:00`) >= cutoff));
                             })();
+                            const [year, monthNumber] = selectedMonth.split('-').map(Number);
+                            const previousDate = new Date(year, monthNumber - 2, 1);
+                            const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, '0')}`;
+                            const monthName = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
+                            monthlyCurrentHeading.textContent = `${monthName.format(new Date(year, monthNumber - 1, 1))} wins`;
+                            monthlyPreviousHeading.textContent = `${monthName.format(previousDate)} wins`;
+                            monthlyRows.forEach((row) => {
+                                row.style.display = row.dataset.month === selectedMonth ? '' : 'none';
+                            });
                             const visibleDates = dates.filter((date) => selectedDays.has(date));
                             const datePositions = new Map(visibleDates.map((date, index) => [date, visibleDates.length <= 1 ? chartPadding + chartInnerWidth / 2 : chartPadding + (index / (visibleDates.length - 1)) * chartInnerWidth]));
 

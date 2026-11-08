@@ -88,6 +88,7 @@ def _latest_peak_index(entry: DailyScoreSeries) -> int | None:
 
 def _embed_assets(page: str) -> str:
     assets_path = Path(__file__).resolve().parent.parent / "assets"
+    embedded_assets: dict[str, dict[str, str]] = {}
     for asset_path in assets_path.iterdir():
         if not asset_path.is_file():
             continue
@@ -96,9 +97,41 @@ def _embed_assets(page: str) -> str:
             continue
         mime_type = mimetypes.guess_type(asset_path.name)[0] or "application/octet-stream"
         encoded = base64.b64encode(asset_path.read_bytes()).decode("ascii")
-        data_url = f"data:{mime_type};base64,{encoded}"
-        page = page.replace(asset_reference, data_url)
-    return page
+        embedded_assets[asset_reference] = {"mime": mime_type, "data": encoded}
+        page = page.replace(f'href="{asset_reference}"', f'data-embedded-asset-href="{asset_reference}"')
+        page = page.replace(f'src="{asset_reference}"', f'data-embedded-asset-src="{asset_reference}"')
+
+    if not embedded_assets:
+        return page
+
+    assets_json = json.dumps(embedded_assets, separators=(",", ":")).replace("</", "<\\/")
+    bootstrap = f"""
+    <script>
+      (() => {{
+        const embeddedAssets = {assets_json};
+        const objectUrls = new Map();
+        Object.entries(embeddedAssets).forEach(([path, asset]) => {{
+          const binary = atob(asset.data);
+          const bytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index += 1) {{
+            bytes[index] = binary.charCodeAt(index);
+          }}
+          objectUrls.set(path, URL.createObjectURL(new Blob([bytes], {{ type: asset.mime }})));
+        }});
+        document.querySelectorAll('[data-embedded-asset-src], [data-embedded-asset-href]').forEach((element) => {{
+          const sourceAttribute = element.hasAttribute('data-embedded-asset-src')
+            ? 'data-embedded-asset-src'
+            : 'data-embedded-asset-href';
+          const sourcePath = element.getAttribute(sourceAttribute);
+          const objectUrl = objectUrls.get(sourcePath);
+          if (!objectUrl) throw new Error(`Missing embedded image asset: ${{sourcePath}}`);
+          element.setAttribute(sourceAttribute === 'data-embedded-asset-src' ? 'src' : 'href', objectUrl);
+          element.removeAttribute(sourceAttribute);
+        }});
+      }})();
+    </script>
+    """
+    return page.replace("</body>", f"{bootstrap}</body>")
 
 
 def _render_daily_chart(series: list[DailyScoreSeries]) -> str:

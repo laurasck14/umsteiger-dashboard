@@ -1,3 +1,4 @@
+import base64
 import http.client
 import unittest
 import re
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from umsteiger_dashboard.app import (
     DashboardHandler,
+    _embed_assets,
     _render_daily_chart,
     _render_page,
     _state_from_uploads,
@@ -61,8 +63,36 @@ class AppRenderingTests(unittest.TestCase):
             ]
         )
 
-        self.assertIn('href="/assets/Jorge_Duss%C3%A1n.jpg"', chart)
+        self.assertIn('href="/assets/Jorge_Duss%C3%A1n.png"', chart)
         self.assertIn('aria-label="Portrait of Jorge Dussán"', chart)
+
+    def test_embedded_html_stores_reused_portrait_only_once(self) -> None:
+        class State:
+            records = [
+                ScoreRecord(
+                    id="1",
+                    date="2026-09-01",
+                    player="Jorge Dussán",
+                    score=420,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                )
+            ]
+            warnings = []
+            source_name = "sample.txt"
+            imported_at = "2026-09-01T00:00:00+00:00"
+
+        page = _embed_assets(_render_page(State(), previous_wins={"Jorge Dussán": 0}))
+        portrait_data = base64.b64encode(
+            (Path(__file__).resolve().parent.parent / "assets" / "Jorge_Dussán.png").read_bytes()
+        ).decode("ascii")
+
+        self.assertEqual(page.count(portrait_data), 1)
+        self.assertGreater(page.count('data-embedded-asset-href="/assets/Jorge_Duss%C3%A1n.png"'), 1)
+        self.assertIn("URL.createObjectURL", page)
+        self.assertNotIn('<image href="/assets/Jorge_Duss%C3%A1n.png"', page)
+        self.assertNotIn('<img class="win-portrait" src="/assets/Jorge_Duss%C3%A1n.png"', page)
 
     def test_asset_route_serves_jorge_dussans_url_encoded_portrait(self) -> None:
         server = ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler)
@@ -71,14 +101,14 @@ class AppRenderingTests(unittest.TestCase):
         connection = http.client.HTTPConnection(*server.server_address)
 
         try:
-            connection.request("GET", "/assets/Jorge_Duss%C3%A1n.jpg")
+            connection.request("GET", "/assets/Jorge_Duss%C3%A1n.png")
             response = connection.getresponse()
 
             self.assertEqual(response.status, 200)
-            self.assertEqual(response.getheader("Content-Type"), "image/jpeg")
+            self.assertEqual(response.getheader("Content-Type"), "image/png")
             self.assertEqual(
                 response.read(),
-                (Path(__file__).resolve().parent.parent / "assets" / "Jorge_Dussán.jpg").read_bytes(),
+                (Path(__file__).resolve().parent.parent / "assets" / "Jorge_Dussán.png").read_bytes(),
             )
         finally:
             connection.close()

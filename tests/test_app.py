@@ -1,10 +1,20 @@
+import http.client
 import unittest
 import re
 import os
+import threading
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from umsteiger_dashboard.app import _render_daily_chart, _render_page, _state_from_uploads, _render_win_counts
+from umsteiger_dashboard.app import (
+    DashboardHandler,
+    _render_daily_chart,
+    _render_page,
+    _state_from_uploads,
+    _render_win_counts,
+)
 from umsteiger_dashboard.models import DailyPoint, DailyScoreSeries, ScoreRecord, WinCount
 
 
@@ -45,7 +55,7 @@ class AppRenderingTests(unittest.TestCase):
             [
                 DailyScoreSeries(
                     player="Jorge Dussán",
-                    color="#2563eb",
+                    color="#009BD5",
                     points=[DailyPoint(date="2026-04-05", score=500)],
                 )
             ]
@@ -53,6 +63,28 @@ class AppRenderingTests(unittest.TestCase):
 
         self.assertIn('href="/assets/Jorge_Duss%C3%A1n.jpg"', chart)
         self.assertIn('aria-label="Portrait of Jorge Dussán"', chart)
+
+    def test_asset_route_serves_jorge_dussans_url_encoded_portrait(self) -> None:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler)
+        server_thread = threading.Thread(target=server.serve_forever)
+        server_thread.start()
+        connection = http.client.HTTPConnection(*server.server_address)
+
+        try:
+            connection.request("GET", "/assets/Jorge_Duss%C3%A1n.jpg")
+            response = connection.getresponse()
+
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.getheader("Content-Type"), "image/jpeg")
+            self.assertEqual(
+                response.read(),
+                (Path(__file__).resolve().parent.parent / "assets" / "Jorge_Dussán.jpg").read_bytes(),
+            )
+        finally:
+            connection.close()
+            server.shutdown()
+            server.server_close()
+            server_thread.join()
 
     def test_daily_chart_labels_every_third_date_and_exposes_filters(self) -> None:
         points = [DailyPoint(date=f"2026-09-{day:02d}", score=day * 10) for day in range(1, 17)]
@@ -81,6 +113,50 @@ class AppRenderingTests(unittest.TestCase):
         self.assertIn("Each player's average score across all recorded games.", page)
         self.assertIn("Number(point.dataset.score) >= Number(peak.dataset.score)", page)
         self.assertIn("const portraitRows = new Map();", page)
+
+    def test_live_and_downloaded_dashboards_include_previous_win_totals(self) -> None:
+        class State:
+            records = [
+                ScoreRecord(
+                    id="1",
+                    date="2026-09-01",
+                    player="Anna",
+                    score=420,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                )
+            ]
+            warnings = []
+            source_name = "sample.txt"
+            imported_at = "2026-09-01T00:00:00+00:00"
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler)
+        server_thread = threading.Thread(target=server.serve_forever)
+        server_thread.start()
+        connection = http.client.HTTPConnection(*server.server_address)
+
+        try:
+            with patch("umsteiger_dashboard.app._state_from_uploads", return_value=State()), patch(
+                "umsteiger_dashboard.app._load_win_snapshot",
+                return_value={"Anna": 2, "Ben": 1},
+            ):
+                pages = []
+                for path in ("/", "/export.html"):
+                    connection.request("GET", path)
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    pages.append(response.read().decode("utf-8"))
+
+            for page in pages:
+                self.assertIn("<th>Previous wins</th>", page)
+                self.assertIn(">1</td><td>2</td>", page)
+                self.assertIn("<span>Ben</span></div></td><td>0</td><td>1</td>", page)
+        finally:
+            connection.close()
+            server.shutdown()
+            server.server_close()
+            server_thread.join()
 
     def test_state_from_uploads_uses_latest_txt_file(self) -> None:
         with TemporaryDirectory() as directory:

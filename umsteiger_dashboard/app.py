@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 from .charting import build_average_score_series, build_daily_score_series, build_win_counts
 from .models import AverageScoreSeries, DailyScoreSeries, ParseWarning, ScoreRecord, WinCount
@@ -574,8 +574,11 @@ def _render_page(
     return "".join(parts)
 
 
-def render_offline_html(stored_state) -> str:
-    return _embed_assets(_render_page(stored_state))
+def render_offline_html(
+    stored_state,
+    previous_wins: dict[str, int] | None = None,
+) -> str:
+    return _embed_assets(_render_page(stored_state, previous_wins=previous_wins))
 
 
 def _state_from_uploads(uploads_path: Path = UPLOADS_PATH) -> StoredState | None:
@@ -685,7 +688,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed_url = urlparse(self.path)
 
         if parsed_url.path.startswith("/assets/"):
-            asset_path = Path(__file__).resolve().parent.parent / "assets" / parsed_url.path.removeprefix("/assets/")
+            assets_path = (Path(__file__).resolve().parent.parent / "assets").resolve()
+            asset_path = (assets_path / unquote(parsed_url.path.removeprefix("/assets/"))).resolve()
+            if not asset_path.is_relative_to(assets_path):
+                self.send_error(HTTPStatus.NOT_FOUND, "Asset not found")
+                return
             if asset_path.exists() and asset_path.is_file():
                 mime_map = {
                     ".png": "image/png",
@@ -719,10 +726,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return
 
         if parsed_url.path == "/export.html":
-            _handle_export(self, render_offline_html(current_state), "umsteiger-dashboard.html", "text/html; charset=utf-8")
+            previous_wins = _load_win_snapshot()
+            _handle_export(
+                self,
+                render_offline_html(current_state, previous_wins=previous_wins),
+                "umsteiger-dashboard.html",
+                "text/html; charset=utf-8",
+            )
             return
 
-        html_body = _render_page(current_state)
+        previous_wins = _load_win_snapshot()
+        html_body = _render_page(current_state, previous_wins=previous_wins)
         encoded = html_body.encode("utf-8")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", "text/html; charset=utf-8")

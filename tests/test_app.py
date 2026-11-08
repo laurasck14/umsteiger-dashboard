@@ -87,8 +87,8 @@ class AppRenderingTests(unittest.TestCase):
             uploads_path = Path(directory)
             older = uploads_path / "older.txt"
             newer = uploads_path / "newer.txt"
-            older.write_text("19.09.2026, 09:01 - Anna: umsteigen.app · Berlin 390 / 500\n", encoding="utf-8")
-            newer.write_text("20.09.2026, 09:01 - Ben: umsteigen.app · Berlin 420 / 500\n", encoding="utf-8")
+            older.write_text("19.09.2026, 09:01 - Anna: umsteigen.app · Berlin 19 Sept 390 / 500\n", encoding="utf-8")
+            newer.write_text("20.09.2026, 09:01 - Ben: umsteigen.app · Berlin 20 Sept 420 / 500\n", encoding="utf-8")
             os.utime(older, (1000, 1000))
             os.utime(newer, (2000, 2000))
 

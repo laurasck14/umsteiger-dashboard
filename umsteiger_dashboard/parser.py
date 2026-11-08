@@ -13,6 +13,50 @@ SYSTEM_LINE_PATTERN = re.compile(
     r"^(?P<date>\d{1,2}[./]\d{1,2}[./]\d{2,4}),\s*(?P<time>\d{1,2}:\d{2})\s*-\s*(?P<message>.*)$"
 )
 SCORE_PATTERN = re.compile(r"(?P<score>\d{1,3})\s*/\s*(?P<max_score>\d{1,3})")
+RUN_DATE_PATTERN = re.compile(
+    r"(?P<day>\d{1,2})[./](?P<month>\d{1,2})(?:[./](?P<year>\d{2,4}))?\.?(?!\d)"
+    r"|(?P<text_day>\d{1,2})\.?\s+(?P<text_month>[^\W\d_]+)\.?"
+    r"(?:\s+(?P<text_year>\d{2,4}))?(?![\w])",
+    re.IGNORECASE,
+)
+MONTH_NUMBERS = {
+    "jan": 1,
+    "january": 1,
+    "januar": 1,
+    "feb": 2,
+    "february": 2,
+    "februar": 2,
+    "mar": 3,
+    "march": 3,
+    "mär": 3,
+    "märz": 3,
+    "maerz": 3,
+    "apr": 4,
+    "april": 4,
+    "may": 5,
+    "mai": 5,
+    "jun": 6,
+    "june": 6,
+    "juni": 6,
+    "jul": 7,
+    "july": 7,
+    "juli": 7,
+    "aug": 8,
+    "august": 8,
+    "sep": 9,
+    "sept": 9,
+    "september": 9,
+    "oct": 10,
+    "october": 10,
+    "okt": 10,
+    "oktober": 10,
+    "nov": 11,
+    "november": 11,
+    "dec": 12,
+    "december": 12,
+    "dez": 12,
+    "dezember": 12,
+}
 
 
 @dataclass
@@ -34,12 +78,43 @@ def _normalize_date(raw_date: str) -> str:
     return normalized.isoformat()
 
 
-def _extract_score(message: str) -> tuple[int | None, int | None, str]:
+def _embedded_date_matches(message: str, message_date: str) -> bool:
+    sent_date = date.fromisoformat(message_date)
+    app_message = message.lower().split("umsteigen.app", maxsplit=1)[-1]
+    score_match = SCORE_PATTERN.search(app_message)
+    if score_match is None:
+        return False
+
+    for match in RUN_DATE_PATTERN.finditer(app_message[: score_match.start()]):
+        raw_day = match.group("day") or match.group("text_day")
+        raw_month = match.group("month") or match.group("text_month")
+        if raw_day is None or raw_month is None:
+            continue
+        day = int(raw_day)
+        if raw_month.isdigit():
+            month = int(raw_month)
+        else:
+            month = MONTH_NUMBERS.get(raw_month.rstrip(".").casefold(), 0)
+        raw_year = match.group("year") or match.group("text_year")
+
+        try:
+            if raw_year is None:
+                run_date = date(sent_date.year, month, day)
+            else:
+                year = int(raw_year)
+                if year < 100:
+                    year += 2000
+                run_date = date(year, month, day)
+        except ValueError:
+            continue
+        return run_date == sent_date
+
+    return False
+
+
+def _extract_score(message: str, message_date: str) -> tuple[int | None, int | None, str]:
     trimmed = message.strip()
     if not trimmed:
-        return (None, None, "missing")
-
-    if re.search(r"\d{1,2}[./]\d{1,2}[./]\d{2,4}", trimmed):
         return (None, None, "missing")
 
     if "umsteigen.app" not in trimmed.lower():
@@ -47,6 +122,8 @@ def _extract_score(message: str) -> tuple[int | None, int | None, str]:
 
     explicit_match = SCORE_PATTERN.search(trimmed)
     if explicit_match is not None:
+        if not _embedded_date_matches(trimmed, message_date):
+            return (None, None, "missing")
         score = int(explicit_match.group("score"))
         max_score = int(explicit_match.group("max_score"))
         if 0 <= score <= 500 and 0 < max_score <= 500:
@@ -81,7 +158,7 @@ def parse_whatsapp_export(text: str, known_players: list[str] | None = None) -> 
         if allowed_players is not None and sender_key not in allowed_players:
             return
 
-        score, max_score, status = _extract_score(parsed_line.message)
+        score, max_score, status = _extract_score(parsed_line.message, parsed_line.date)
         if score is None:
             return
 

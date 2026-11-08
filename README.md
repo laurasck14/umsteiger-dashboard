@@ -50,7 +50,7 @@ The parser expects WhatsApp `.txt` exports with lines like:
 19.09.2026, 09:02 - Ben: umsteigen.app · Berlin 🚇 19. Sept. 390 / 500 · Umsteige-Profi 🟢–🟡–🟢–🟢–🟢
 ```
 
-Only messages containing the app's formatted score, such as `390 / 500`, are treated as valid score entries. Bare numeric messages like `452` are ignored.
+Only messages containing the app's formatted score, such as `390 / 500`, and a recognizable run date matching the WhatsApp message date are treated as valid score entries. Result dates without a year, such as `19. Sept.`, are matched by day and month; result dates with a year must match the full date. Scores without a recognizable run date or sent on a different day are ignored. Bare numeric messages like `452` are ignored.
 
 Daily wins are counted by comparing the highest score for each date. Every player tied for the highest score receives one win.
 

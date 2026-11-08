@@ -33,7 +33,7 @@ class ParserTests(unittest.TestCase):
     def test_parse_whatsapp_export_keeps_score_with_trailing_chat(self) -> None:
         result = parse_whatsapp_export(
             """
-14.10.2026, 09:01 - Anna: umsteigen.app · Berlin 🚇 331 / 500 · Daily commuter
+14.10.2026, 09:01 - Anna: umsteigen.app · Berlin 🚇 14 Oct. 331 / 500 · Daily commuter
 I am out from this fight today 🤣
             """.strip(),
         )
@@ -45,8 +45,8 @@ I am out from this fight today 🤣
     def test_parse_whatsapp_export_rejects_out_of_range_scores(self) -> None:
         result = parse_whatsapp_export(
             """
-19.09.2026, 09:01 - Anna: umsteigen.app · Berlin 🚇 501 / 500 · Daily commuter
-19.09.2026, 09:02 - Ben: umsteigen.app · Berlin 🚇 0 / 500 · First-time rider
+19.09.2026, 09:01 - Anna: umsteigen.app · Berlin 🚇 19 Sept 501 / 500 · Daily commuter
+19.09.2026, 09:02 - Ben: umsteigen.app · Berlin 🚇 19. Sept. 0 / 500 · First-time rider
             """.strip()
         )
 
@@ -57,8 +57,8 @@ I am out from this fight today 🤣
     def test_parse_whatsapp_export_marks_duplicate_scores(self) -> None:
         result = parse_whatsapp_export(
             """
-            19.09.2026, 09:01 - Anna: umsteigen.app · Berlin 🚇 400 / 500 · Daily commuter
-19.09.2026, 09:02 - Anna: umsteigen.app · Berlin 🚇 450 / 500 · Daily commuter
+            19.09.2026, 09:01 - Anna: umsteigen.app · Berlin 🚇 19 Sept 400 / 500 · Daily commuter
+19.09.2026, 09:02 - Anna: umsteigen.app · Berlin 🚇 19 Sept 450 / 500 · Daily commuter
             """.strip()
         )
 
@@ -80,3 +80,31 @@ I am out from this fight today 🤣
         self.assertEqual(len(result.records), 1)
         self.assertEqual([record.player for record in result.records], ["Ben"])
         self.assertEqual([record.score for record in result.records], [390])
+
+    def test_parse_whatsapp_export_rejects_scores_for_a_different_run_date(self) -> None:
+        result = parse_whatsapp_export(
+            """
+20.09.2026, 09:02 - Ben: umsteigen.app · Berlin 🚇 19. Sept. 390 / 500 · Umsteige-Profi
+            """.strip()
+        )
+
+        self.assertEqual(result.records, [])
+
+    def test_parse_whatsapp_export_rejects_scores_without_a_run_date(self) -> None:
+        result = parse_whatsapp_export(
+            """
+19.09.2026, 09:02 - Ben: umsteigen.app · Berlin 🚇 390 / 500 · Umsteige-Profi
+            """.strip()
+        )
+
+        self.assertEqual(result.records, [])
+
+    def test_parse_whatsapp_export_matches_explicit_run_date_year(self) -> None:
+        result = parse_whatsapp_export(
+            """
+19.09.2026, 09:02 - Ben: umsteigen.app · Berlin 🚇 19.09.2026 390 / 500 · Umsteige-Profi
+19.09.2026, 09:03 - Anna: umsteigen.app · Berlin 🚇 19.09.2025 390 / 500 · Umsteige-Profi
+            """.strip()
+        )
+
+        self.assertEqual([record.player for record in result.records], ["Ben"])

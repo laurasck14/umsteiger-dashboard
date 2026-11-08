@@ -99,7 +99,9 @@ def _embed_assets(page: str) -> str:
         encoded = base64.b64encode(asset_path.read_bytes()).decode("ascii")
         embedded_assets[asset_reference] = {"mime": mime_type, "data": encoded}
         page = page.replace(f'href="{asset_reference}"', f'data-embedded-asset-href="{asset_reference}"')
+        page = page.replace(f"href='{asset_reference}'", f"data-embedded-asset-href='{asset_reference}'")
         page = page.replace(f'src="{asset_reference}"', f'data-embedded-asset-src="{asset_reference}"')
+        page = page.replace(f"src='{asset_reference}'", f"data-embedded-asset-src='{asset_reference}'")
 
     if not embedded_assets:
         return page

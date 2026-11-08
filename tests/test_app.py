@@ -93,6 +93,8 @@ class AppRenderingTests(unittest.TestCase):
         self.assertIn("URL.createObjectURL", page)
         self.assertNotIn('<image href="/assets/Jorge_Duss%C3%A1n.png"', page)
         self.assertNotIn('<img class="win-portrait" src="/assets/Jorge_Duss%C3%A1n.png"', page)
+        self.assertIn("data-embedded-asset-src='/assets/group-picture.png'", page)
+        self.assertNotIn("<img src='/assets/group-picture.png'", page)
 
     def test_asset_route_serves_jorge_dussans_url_encoded_portrait(self) -> None:
         server = ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler)

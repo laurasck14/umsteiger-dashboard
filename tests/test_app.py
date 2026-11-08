@@ -40,6 +40,20 @@ class AppRenderingTests(unittest.TestCase):
         self.assertGreater(portrait_index, chart.index('data-date="2026-04-05"'))
         self.assertGreater(portrait_index, chart.index('data-date="2026-04-03"'))
 
+    def test_daily_chart_includes_jorge_dussans_portrait(self) -> None:
+        chart = _render_daily_chart(
+            [
+                DailyScoreSeries(
+                    player="Jorge Dussán",
+                    color="#2563eb",
+                    points=[DailyPoint(date="2026-04-05", score=500)],
+                )
+            ]
+        )
+
+        self.assertIn('href="/assets/Jorge_Duss%C3%A1n.jpg"', chart)
+        self.assertIn('aria-label="Portrait of Jorge Dussán"', chart)
+
     def test_daily_chart_labels_every_third_date_and_exposes_filters(self) -> None:
         points = [DailyPoint(date=f"2026-09-{day:02d}", score=day * 10) for day in range(1, 17)]
         chart = _render_daily_chart([DailyScoreSeries(player="Laura", color="#007A5B", points=points)])

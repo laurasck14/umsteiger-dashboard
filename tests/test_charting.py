@@ -28,6 +28,21 @@ class ChartingTests(unittest.TestCase):
         self.assertEqual(series[0].average_score, 435)
         self.assertEqual(series[0].games_played, 2)
 
+    def test_jorge_dussan_has_a_stable_chart_color(self) -> None:
+        record = ScoreRecord(
+            id="1",
+            date="2026-09-18",
+            player="Jorge Dussán",
+            score=420,
+            max_score=500,
+            source="x",
+            status="parsed",
+        )
+
+        series = build_daily_score_series([record])
+
+        self.assertEqual(series[0].color, "#2563eb")
+
     def test_build_average_score_series_ranks_players_by_highest_average(self) -> None:
         records = [
             ScoreRecord(id="1", date="2026-09-18", player="Anna", score=100, max_score=500, source="x", status="parsed"),

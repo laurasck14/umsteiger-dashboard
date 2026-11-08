@@ -12,6 +12,7 @@ PLAYER_COLORS = {
     "Rajas Sane": "#F0D722",
     "Andrea Petrus": "#7E5330",
     "Franci Giacco": "#6C4675",
+    "Jorge Dussán": "#2563eb",
 }
 
 

@@ -86,7 +86,7 @@ class AppRenderingTests(unittest.TestCase):
             ]
         )
 
-        self.assertIn('href="/assets/Jorge_Duss%C3%A1n.png"', chart)
+        self.assertIn('href="/assets/Jorge_Duss%C3%A1n.webp"', chart)
         self.assertIn('aria-label="Portrait of Jorge Dussán"', chart)
 
     def test_daily_chart_includes_lou_jeuris_portrait(self) -> None:
@@ -100,7 +100,7 @@ class AppRenderingTests(unittest.TestCase):
             ]
         )
 
-        self.assertIn('href="/assets/Lou_Jeuris.png"', chart)
+        self.assertIn('href="/assets/Lou_Jeuris.webp"', chart)
         self.assertIn('aria-label="Portrait of Lou Jeuris"', chart)
 
     def test_embedded_html_stores_reused_portrait_only_once(self) -> None:
@@ -122,16 +122,16 @@ class AppRenderingTests(unittest.TestCase):
 
         page = _embed_assets(_render_page(State(), previous_wins={"Jorge Dussán": 0}))
         portrait_data = base64.b64encode(
-            (Path(__file__).resolve().parent.parent / "assets" / "Jorge_Dussán.png").read_bytes()
+            (Path(__file__).resolve().parent.parent / "assets" / "Jorge_Dussán.webp").read_bytes()
         ).decode("ascii")
 
         self.assertEqual(page.count(portrait_data), 1)
-        self.assertGreater(page.count('data-embedded-asset-href="/assets/Jorge_Duss%C3%A1n.png"'), 1)
+        self.assertGreater(page.count('data-embedded-asset-href="/assets/Jorge_Duss%C3%A1n.webp"'), 1)
         self.assertIn("URL.createObjectURL", page)
-        self.assertNotIn('<image href="/assets/Jorge_Duss%C3%A1n.png"', page)
-        self.assertNotIn('<img class="win-portrait" src="/assets/Jorge_Duss%C3%A1n.png"', page)
-        self.assertIn("data-embedded-asset-src='/assets/group-picture.png'", page)
-        self.assertNotIn("<img src='/assets/group-picture.png'", page)
+        self.assertNotIn('<image href="/assets/Jorge_Duss%C3%A1n.webp"', page)
+        self.assertNotIn('<img class="win-portrait" src="/assets/Jorge_Duss%C3%A1n.webp"', page)
+        self.assertIn("data-embedded-asset-src='/assets/group-picture.webp'", page)
+        self.assertNotIn("<img src='/assets/group-picture.webp'", page)
 
     def test_asset_route_serves_jorge_dussans_url_encoded_portrait(self) -> None:
         server = ThreadingHTTPServer(("127.0.0.1", 0), DashboardHandler)

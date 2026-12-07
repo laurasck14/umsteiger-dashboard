@@ -51,7 +51,11 @@ def _month_label(month: str) -> str:
 def _portrait_url(player: str) -> str | None:
     assets_path = Path(__file__).resolve().parent.parent / "assets"
     normalized_player = "".join(character for character in player.casefold() if character.isalnum())
-    asset_paths = sorted(assets_path.iterdir(), key=lambda path: (path.suffix.casefold() != ".png", path.name.casefold()))
+    format_priority = {".webp": 0, ".png": 1, ".jpg": 2, ".jpeg": 3}
+    asset_paths = sorted(
+        assets_path.iterdir(),
+        key=lambda path: (format_priority.get(path.suffix.casefold(), 4), path.name.casefold()),
+    )
     for asset_path in asset_paths:
         normalized_stem = "".join(character for character in asset_path.stem.casefold() if character.isalnum())
         if asset_path.is_file() and normalized_stem == normalized_player:
@@ -497,7 +501,7 @@ def _render_page(
     parts.append("<p>Here is where the data shows who is actually winning over time. Disclaimer: only scores sent using the Umsteiger app are included. No screnshot, or bare number bullshit.</p>")
     parts.append("</div>")
     parts.append("<div class='hero-visual'>")
-    parts.append("<img src='/assets/group-picture.png' alt='Group chat photo' />")
+    parts.append("<img src='/assets/group-picture.webp' alt='Group chat photo' />")
     parts.append("</div>")
     parts.append("</div>")
     parts.append("</section>")

@@ -40,8 +40,10 @@ The generated HTML contains the charts, JavaScript, and local images, so it can 
 ## Run Tests
 
 ```bash
-python3 -m unittest discover
+python3 -m unittest discover -s tests -v
 ```
+
+Run one test file with `python3 -m unittest tests/test_parser.py -v`, or one test method with `python3 -m unittest tests.test_parser.ParserTests.test_parse_whatsapp_export_only_handles_formatted_scores -v`.
 
 ## Local Storage
 

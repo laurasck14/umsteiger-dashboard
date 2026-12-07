@@ -4,6 +4,15 @@ from umsteiger_dashboard.parser import parse_whatsapp_export
 
 
 class ParserTests(unittest.TestCase):
+    def test_parse_whatsapp_export_uses_display_name_for_lou_puzzle(self) -> None:
+        result = parse_whatsapp_export(
+            "19.09.2026, 09:02 - Lou Puzzle: umsteigen.app · Berlin 🚇 19 Sept 390 / 500 · Umsteige-Profi",
+            known_players=["Lou Jeuris"],
+        )
+
+        self.assertEqual([record.player for record in result.records], ["Lou Jeuris"])
+        self.assertEqual(result.players, ["Lou Jeuris"])
+
     def test_parse_whatsapp_export_only_handles_formatted_scores(self) -> None:
         result = parse_whatsapp_export(
             """

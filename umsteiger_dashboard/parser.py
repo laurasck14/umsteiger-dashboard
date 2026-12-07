@@ -57,6 +57,7 @@ MONTH_NUMBERS = {
     "dez": 12,
     "dezember": 12,
 }
+PLAYER_NAME_ALIASES = {"lou puzzle": "Lou Jeuris"}
 
 
 @dataclass
@@ -154,23 +155,24 @@ def parse_whatsapp_export(text: str, known_players: list[str] | None = None) -> 
 
         sender = parsed_line.sender.strip()
         sender_key = sender.lower()
+        player = PLAYER_NAME_ALIASES.get(sender_key, sender)
 
-        if allowed_players is not None and sender_key not in allowed_players:
+        if allowed_players is not None and player.lower() not in allowed_players:
             return
 
         score, max_score, status = _extract_score(parsed_line.message, parsed_line.date)
         if score is None:
             return
 
-        players.add(sender)
+        players.add(player)
         record_date = parsed_line.date
-        score_key = (record_date, sender_key)
+        score_key = (record_date, player.lower())
         if score_key in seen_score_keys:
             warnings.append(
                 _warning(
                     parsed_line.line_number,
                     "duplicate-score",
-                    f"Duplicate score for {sender} on {record_date}.",
+                    f"Duplicate score for {player} on {record_date}.",
                     parsed_line.line,
                 )
             )
@@ -179,9 +181,9 @@ def parse_whatsapp_export(text: str, known_players: list[str] | None = None) -> 
 
         records.append(
             ScoreRecord(
-                id=_record_id(record_date, sender, score, parsed_line.line_number),
+                id=_record_id(record_date, player, score, parsed_line.line_number),
                 date=record_date,
-                player=sender,
+                player=player,
                 score=score,
                 max_score=max_score,
                 source=parsed_line.line,

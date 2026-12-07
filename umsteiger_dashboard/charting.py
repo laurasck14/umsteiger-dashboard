@@ -13,6 +13,7 @@ PLAYER_COLORS = {
     "Andrea Petrus": "#7E5330",
     "Franci Giacco": "#6C4675",
     "Jorge Dussán": "#009BD5",
+    "Lou Jeuris": "#224F86",
 }
 
 

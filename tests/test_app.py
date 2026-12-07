@@ -89,6 +89,20 @@ class AppRenderingTests(unittest.TestCase):
         self.assertIn('href="/assets/Jorge_Duss%C3%A1n.png"', chart)
         self.assertIn('aria-label="Portrait of Jorge Dussán"', chart)
 
+    def test_daily_chart_includes_lou_jeuris_portrait(self) -> None:
+        chart = _render_daily_chart(
+            [
+                DailyScoreSeries(
+                    player="Lou Jeuris",
+                    color="#D65F8D",
+                    points=[DailyPoint(date="2026-04-05", score=500)],
+                )
+            ]
+        )
+
+        self.assertIn('href="/assets/Lou_Jeuris.png"', chart)
+        self.assertIn('aria-label="Portrait of Lou Jeuris"', chart)
+
     def test_embedded_html_stores_reused_portrait_only_once(self) -> None:
         class State:
             records = [

@@ -48,6 +48,21 @@ class ChartingTests(unittest.TestCase):
 
         self.assertEqual(series[0].color, "#009BD5")
 
+    def test_lou_jeuris_has_a_stable_chart_color(self) -> None:
+        record = ScoreRecord(
+            id="1",
+            date="2026-09-18",
+            player="Lou Jeuris",
+            score=420,
+            max_score=500,
+            source="x",
+            status="parsed",
+        )
+
+        series = build_daily_score_series([record])
+
+        self.assertEqual(series[0].color, "#D65F8D")
+
     def test_build_average_score_series_ranks_players_by_highest_average(self) -> None:
         records = [
             ScoreRecord(id="1", date="2026-09-18", player="Anna", score=100, max_score=500, source="x", status="parsed"),

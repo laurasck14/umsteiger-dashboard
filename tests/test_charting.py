@@ -61,7 +61,7 @@ class ChartingTests(unittest.TestCase):
 
         series = build_daily_score_series([record])
 
-        self.assertEqual(series[0].color, "#D65F8D")
+        self.assertEqual(series[0].color, "#224F86")
 
     def test_build_average_score_series_ranks_players_by_highest_average(self) -> None:
         records = [

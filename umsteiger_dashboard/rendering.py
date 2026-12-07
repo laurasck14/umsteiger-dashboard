@@ -4,7 +4,7 @@ import base64
 import html
 import json
 import mimetypes
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -362,6 +362,11 @@ def _render_win_counts(win_counts: list[WinCount], previous_wins: dict[str, int]
 
 
 def _render_monthly_win_counts(records: list[ScoreRecord], months: list[str]) -> str:
+    current_month = date.today().strftime("%Y-%m")
+    months = [month for month in months if month < current_month]
+    if not months:
+        return "<p class='muted'>No completed months of data yet.</p>"
+
     players = sorted({record.player for record in records})
     rows = []
     for month in months:
@@ -628,6 +633,9 @@ def _render_page(
                             const selectedMonth = timeframe.value.startsWith('month:')
                                 ? timeframe.value.slice(6)
                                 : latestDataMonth;
+                            const monthlyMonth = monthlyRows.some((row) => row.dataset.month === selectedMonth)
+                                ? selectedMonth
+                                : monthlyRows[0]?.dataset.month || selectedMonth;
                             const selectedDays = timeframe.value === 'all' ? new Set(dates)
                                 : timeframe.value.startsWith('month:')
                                     ? new Set(dates.filter((date) => date.startsWith(selectedMonth)))
@@ -637,14 +645,14 @@ def _render_page(
                                 cutoff.setDate(cutoff.getDate() - Number(timeframe.value) + 1);
                                 return new Set(dates.filter((date) => new Date(`${date}T00:00:00`) >= cutoff));
                             })();
-                            const [year, monthNumber] = selectedMonth.split('-').map(Number);
+                            const [year, monthNumber] = monthlyMonth.split('-').map(Number);
                             const previousDate = new Date(year, monthNumber - 2, 1);
                             const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, '0')}`;
                             const monthName = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' });
                             monthlyCurrentHeading.textContent = `${monthName.format(new Date(year, monthNumber - 1, 1))} wins`;
                             monthlyPreviousHeading.textContent = `${monthName.format(previousDate)} wins`;
                             monthlyRows.forEach((row) => {
-                                row.style.display = row.dataset.month === selectedMonth ? '' : 'none';
+                                row.style.display = row.dataset.month === monthlyMonth ? '' : 'none';
                             });
                             const visibleDates = dates.filter((date) => selectedDays.has(date));
                             const datePositions = new Map(visibleDates.map((date, index) => [date, visibleDates.length <= 1 ? chartPadding + chartInnerWidth / 2 : chartPadding + (index / (visibleDates.length - 1)) * chartInnerWidth]));

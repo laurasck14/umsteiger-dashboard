@@ -218,6 +218,52 @@ class AppRenderingTests(unittest.TestCase):
     def test_previous_month_crosses_year_boundary(self) -> None:
         self.assertEqual(_previous_month("2026-01"), "2025-12")
 
+    def test_monthly_win_table_omits_the_incomplete_current_month(self) -> None:
+        from datetime import date, timedelta
+
+        current_date = date.today()
+        previous_date = current_date.replace(day=1) - timedelta(days=1)
+
+        class State:
+            records = [
+                ScoreRecord(
+                    id="1",
+                    date=current_date.strftime("%Y-%m-%d"),
+                    player="Anna",
+                    score=400,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                ),
+                ScoreRecord(
+                    id="2",
+                    date=previous_date.strftime("%Y-%m-%d"),
+                    player="Anna",
+                    score=450,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                ),
+            ]
+            warnings = []
+            source_name = "scores.txt"
+            imported_at = "2026-12-01T00:00:00+00:00"
+
+        page = _render_page(State())
+
+        self.assertNotIn(
+            f'data-month="{current_date.strftime("%Y-%m")}"',
+            page,
+        )
+        self.assertIn(
+            f'data-month="{previous_date.strftime("%Y-%m")}"',
+            page,
+        )
+        self.assertIn(
+            "monthlyRows[0]?.dataset.month || selectedMonth",
+            page,
+        )
+
     def test_live_and_downloaded_dashboards_include_previous_win_totals(self) -> None:
         class State:
             records = [

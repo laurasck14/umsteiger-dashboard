@@ -179,7 +179,7 @@ class AppRenderingTests(unittest.TestCase):
         self.assertIn("Last week", page)
         self.assertIn("<option value='month:2026-09' selected>September 2026</option>", page)
         self.assertIn("Scores by player for each day. Faces mark each player's latest win in the selected timeframe.", page)
-        self.assertIn("Each player's average score across all recorded games.", page)
+        self.assertIn("Each player's average score for September 2026.", page)
         self.assertIn("<h2>Monthly wins per player</h2>", page)
         self.assertIn("September 2026 wins", page)
         self.assertIn("August 2026 wins", page)
@@ -251,6 +251,10 @@ class AppRenderingTests(unittest.TestCase):
 
         page = _render_page(State())
 
+        daily_section = page.split("<h2>Daily scores</h2>", 1)[1].split("</section>", 1)[0]
+        self.assertIn(f'data-date="{previous_date.strftime("%Y-%m-%d")}"', daily_section)
+        self.assertNotIn(f'data-date="{current_date.strftime("%Y-%m-%d")}"', daily_section)
+        self.assertNotIn(f"value='month:{current_date.strftime('%Y-%m')}'", daily_section)
         self.assertNotIn(
             f'data-month="{current_date.strftime("%Y-%m")}"',
             page,
@@ -263,6 +267,75 @@ class AppRenderingTests(unittest.TestCase):
             "monthlyRows[0]?.dataset.month || selectedMonth",
             page,
         )
+
+    def test_daily_scores_are_unavailable_until_a_month_is_complete(self) -> None:
+        from datetime import date
+
+        current_date = date.today()
+
+        class State:
+            records = [
+                ScoreRecord(
+                    id="1",
+                    date=current_date.strftime("%Y-%m-%d"),
+                    player="Anna",
+                    score=400,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                )
+            ]
+            warnings = []
+            source_name = "scores.txt"
+            imported_at = "2026-12-01T00:00:00+00:00"
+
+        page = _render_page(State())
+        daily_section = page.split("<h2>Daily scores</h2>", 1)[1].split("</section>", 1)[0]
+
+        self.assertIn("No completed months of data yet.", daily_section)
+        self.assertNotIn("daily-timeframe", daily_section)
+        self.assertIn("if (!timeframe) return;", page)
+
+    def test_average_score_chart_uses_the_latest_completed_month(self) -> None:
+        from datetime import date, timedelta
+
+        current_date = date.today()
+        previous_date = current_date.replace(day=1) - timedelta(days=1)
+
+        class State:
+            records = [
+                ScoreRecord(
+                    id="1",
+                    date=current_date.strftime("%Y-%m-%d"),
+                    player="Anna",
+                    score=400,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                ),
+                ScoreRecord(
+                    id="2",
+                    date=previous_date.strftime("%Y-%m-%d"),
+                    player="Anna",
+                    score=450,
+                    max_score=500,
+                    source="x",
+                    status="parsed",
+                ),
+            ]
+            warnings = []
+            source_name = "scores.txt"
+            imported_at = "2026-12-01T00:00:00+00:00"
+
+        page = _render_page(State())
+        average_section = page.split("<h2>Average score over time</h2>", 1)[1].split("</section>", 1)[0]
+
+        self.assertIn(
+            f"Each player's average score for {previous_date.strftime('%B')} {previous_date.year}.",
+            average_section,
+        )
+        self.assertIn(">450</text>", average_section)
+        self.assertNotIn(">400</text>", average_section)
 
     def test_live_and_downloaded_dashboards_include_previous_win_totals(self) -> None:
         class State:

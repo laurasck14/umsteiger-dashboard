@@ -402,10 +402,16 @@ def _render_page(
     warnings = stored_state.warnings if stored_state else []
     source_name = stored_state.source_name if stored_state else ""
     imported_at = stored_state.imported_at if stored_state else ""
-    daily_series = build_daily_score_series(records)
-    average_series = build_average_score_series(records)
     win_counts = build_win_counts(records)
     available_months = _available_months(records)
+    current_month = date.today().strftime("%Y-%m")
+    completed_months = [month for month in available_months if month < current_month]
+    completed_records = [record for record in records if record.date[:7] < current_month]
+    daily_series = build_daily_score_series(completed_records)
+    daily_months = _available_months(completed_records)
+    latest_average_month = completed_months[0] if completed_months else None
+    average_records = [record for record in records if record.date[:7] == latest_average_month]
+    average_series = build_average_score_series(average_records)
 
     parts = ["<!doctype html>", "<html lang='en'>", "<head>"]
     parts.append('<meta charset="utf-8" />')
@@ -502,34 +508,37 @@ def _render_page(
     if records:
         parts.append("<section class='panel' style='margin-top: 20px;'>")
         parts.append("<h2>Daily scores</h2>")
-        parts.append("<p class='muted'>Scores by player for each day. Faces mark each player's latest win in the selected timeframe.</p>")
-        parts.append("<div class='daily-controls' aria-label='Daily score filters'>")
-        timeframe_options = [
-            "<option value='all'>All time</option>",
-            "<option value='7'>Last week</option>",
-        ]
-        timeframe_options.extend(
-            f"<option value='month:{_escape(month)}'{ ' selected' if index == 0 else ''}>"
-            f"{_escape(_month_label(month))}</option>"
-            for index, month in enumerate(available_months)
-        )
-        parts.append(
-            "<div class='daily-controls-row'><label for='daily-timeframe'>Timeframe</label>"
-            f"<select id='daily-timeframe' class='daily-timeframe'>{''.join(timeframe_options)}</select></div>"
-        )
-        parts.append(
-            "<div class='daily-controls-row daily-player-actions' aria-label='Player selection'>"
-            "<button id='select-all-players' type='button'>Select all</button>"
-            "<button id='deselect-all-players' type='button'>Deselect all</button></div>"
-        )
-        parts.append("<div class='daily-legend' aria-label='Players'>")
-        for entry in daily_series:
-            parts.append(
-                f"<label class='daily-player'><input type='checkbox' value='{_escape(entry.player)}' checked />"
-                f"<span class='daily-swatch' style='background:{_escape(entry.color)}'></span>{_escape(entry.player)}</label>"
+        if daily_series:
+            parts.append("<p class='muted'>Scores by player for each day. Faces mark each player's latest win in the selected timeframe.</p>")
+            parts.append("<div class='daily-controls' aria-label='Daily score filters'>")
+            timeframe_options = [
+                "<option value='all'>All time</option>",
+                "<option value='7'>Last week</option>",
+            ]
+            timeframe_options.extend(
+                f"<option value='month:{_escape(month)}'{ ' selected' if index == 0 else ''}>"
+                f"{_escape(_month_label(month))}</option>"
+                for index, month in enumerate(daily_months)
             )
-        parts.append("</div></div>")
-        parts.append(_render_daily_chart(daily_series))
+            parts.append(
+                "<div class='daily-controls-row'><label for='daily-timeframe'>Timeframe</label>"
+                f"<select id='daily-timeframe' class='daily-timeframe'>{''.join(timeframe_options)}</select></div>"
+            )
+            parts.append(
+                "<div class='daily-controls-row daily-player-actions' aria-label='Player selection'>"
+                "<button id='select-all-players' type='button'>Select all</button>"
+                "<button id='deselect-all-players' type='button'>Deselect all</button></div>"
+            )
+            parts.append("<div class='daily-legend' aria-label='Players'>")
+            for entry in daily_series:
+                parts.append(
+                    f"<label class='daily-player'><input type='checkbox' value='{_escape(entry.player)}' checked />"
+                    f"<span class='daily-swatch' style='background:{_escape(entry.color)}'></span>{_escape(entry.player)}</label>"
+                )
+            parts.append("</div></div>")
+            parts.append(_render_daily_chart(daily_series))
+        else:
+            parts.append("<p class='muted'>No completed months of data yet.</p>")
         parts.append("</section>")
 
         parts.append("<section class='panel' style='margin-top: 20px;'>")
@@ -540,8 +549,13 @@ def _render_page(
 
         parts.append("<section class='panel' style='margin-top: 20px;'>")
         parts.append("<h2>Average score over time</h2>")
-        parts.append("<p class='muted'>Each player's average score across all recorded games.</p>")
-        parts.append(_render_average_chart(average_series))
+        if latest_average_month:
+            parts.append(
+                f"<p class='muted'>Each player's average score for {_escape(_month_label(latest_average_month))}.</p>"
+            )
+            parts.append(_render_average_chart(average_series))
+        else:
+            parts.append("<p class='muted'>No completed month of data yet.</p>")
         parts.append("</section>")
 
         parts.append("<section class='panel' style='margin-top: 20px;'>")
@@ -608,6 +622,7 @@ def _render_page(
                         });
 
                         const timeframe = document.getElementById('daily-timeframe');
+                        if (!timeframe) return;
                         const playerCheckboxes = [...document.querySelectorAll('.daily-player input')];
                         const dateLabels = [...document.querySelectorAll('.daily-date-label')];
                         const segments = [...document.querySelectorAll('.daily-series-segment')];
